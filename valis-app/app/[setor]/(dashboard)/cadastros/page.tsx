@@ -14,7 +14,6 @@ import { useList } from "@/lib/use-list";
 import { digitarErroTotal, erroTotalParaSalvar, exibirErroTotal, formatDate, numeroErroTotal } from "@/lib/format";
 import { confirmar, notificar } from "@/lib/notificar";
 import Pager from "@/components/Pager";
-import CatalogSelect from "@/components/CatalogSelect";
 import { useCatalogos } from "@/lib/use-catalogos";
 import type { CadastroTipo, CatalogoItem } from "@/lib/types";
 
@@ -33,8 +32,8 @@ interface ModalCadastro {
   referencial: string;
   // Analito: sem erro total, resultado Reagente / Não Reagente na validação.
   concordanciaClinica: boolean;
-  // Equipamento: fabricante amarrado ao equipamento.
-  fabricanteId: string;
+  // Equipamento: nome do fabricante, registrado junto com o equipamento.
+  fabricante: string;
 }
 
 export default function CadastrosPage() {
@@ -50,7 +49,7 @@ export default function CadastrosPage() {
   const [salvando, setSalvando] = useState(false);
 
   function abrirNovo() {
-    setModal({ nome: "", erroTotalPermitido: "", referencial: "", concordanciaClinica: false, fabricanteId: "" });
+    setModal({ nome: "", erroTotalPermitido: "", referencial: "", concordanciaClinica: false, fabricante: "" });
   }
 
   function abrirEdicao(item: CatalogoItem) {
@@ -60,7 +59,7 @@ export default function CadastrosPage() {
       erroTotalPermitido: numeroErroTotal(item.erroTotalPermitido),
       referencial: item.referencial ?? "",
       concordanciaClinica: Boolean(item.concordanciaClinica),
-      fabricanteId: item.fabricanteId ?? "",
+      fabricante: item.fabricante ?? "",
     });
   }
 
@@ -70,8 +69,8 @@ export default function CadastrosPage() {
       notificar.erro("Informe o nome.");
       return;
     }
-    if (ehEquipamento && !modal.fabricanteId) {
-      notificar.erro("Selecione o fabricante do equipamento.");
+    if (ehEquipamento && !modal.fabricante.trim()) {
+      notificar.erro("Informe o fabricante do equipamento.");
       return;
     }
     const erroTotal = erroTotalParaSalvar(modal.erroTotalPermitido);
@@ -80,7 +79,7 @@ export default function CadastrosPage() {
       return;
     }
     let corpo: Record<string, unknown> = { nome: modal.nome.trim() };
-    if (ehEquipamento) corpo = { ...corpo, fabricanteId: modal.fabricanteId };
+    if (ehEquipamento) corpo = { ...corpo, fabricante: modal.fabricante.trim() };
     if (ehAnalito) {
       corpo = {
         ...corpo,
@@ -243,13 +242,25 @@ export default function CadastrosPage() {
                   />
                 </div>
                 {ehEquipamento && (
-                  <CatalogSelect
-                    id="fabricanteId"
-                    label="Fabricante"
-                    value={modal.fabricanteId}
-                    onChange={(fabricanteId) => setModal((atual) => (atual ? { ...atual, fabricanteId } : atual))}
-                    items={fabricantes}
-                  />
+                  <div className={s.formGroup}>
+                    <label className={s.formLabel} htmlFor="fabricante">Fabricante</label>
+                    <input
+                      id="fabricante"
+                      className={s.formInput}
+                      list="fabricantes-cadastrados"
+                      maxLength={200}
+                      placeholder="Ex: Roche"
+                      value={modal.fabricante}
+                      onChange={(e) => {
+                        const fabricante = e.target.value;
+                        setModal((atual) => (atual ? { ...atual, fabricante } : atual));
+                      }}
+                    />
+                    {/* Sugere os já cadastrados; um nome novo é cadastrado junto com o equipamento. */}
+                    <datalist id="fabricantes-cadastrados">
+                      {fabricantes.map((item) => <option key={item.id} value={item.nome} />)}
+                    </datalist>
+                  </div>
                 )}
                 {ehAnalito && (
                   <div className={s.formGroup}>
