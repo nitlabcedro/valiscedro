@@ -14,6 +14,8 @@ import { useList } from "@/lib/use-list";
 import { digitarErroTotal, erroTotalParaSalvar, exibirErroTotal, formatDate, numeroErroTotal } from "@/lib/format";
 import { confirmar, notificar } from "@/lib/notificar";
 import Pager from "@/components/Pager";
+import CatalogSelect from "@/components/CatalogSelect";
+import { useCatalogos } from "@/lib/use-catalogos";
 import type { CadastroTipo, CatalogoItem } from "@/lib/types";
 
 const abas: { key: CadastroTipo; label: string; singular: string }[] = [
@@ -29,6 +31,10 @@ interface ModalCadastro {
   nome: string;
   erroTotalPermitido: string;
   referencial: string;
+  // Analito: sem erro total, resultado Reagente / Não Reagente na validação.
+  concordanciaClinica: boolean;
+  // Equipamento: fabricante amarrado ao equipamento.
+  fabricanteId: string;
 }
 
 export default function CadastrosPage() {
@@ -38,15 +44,24 @@ export default function CadastrosPage() {
   const list = useList<CatalogoItem>(`/cadastros/${activeTab}`);
   const aba = abas.find((item) => item.key === activeTab) ?? abas[0];
   const ehAnalito = activeTab === "analitos";
+  const ehEquipamento = activeTab === "equipamentos";
+  const { fabricantes } = useCatalogos(ehEquipamento ? ["fabricantes"] : []);
   const [modal, setModal] = useState<ModalCadastro | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   function abrirNovo() {
-    setModal({ nome: "", erroTotalPermitido: "", referencial: "" });
+    setModal({ nome: "", erroTotalPermitido: "", referencial: "", concordanciaClinica: false, fabricanteId: "" });
   }
 
   function abrirEdicao(item: CatalogoItem) {
-    setModal({ id: item.id, nome: item.nome, erroTotalPermitido: numeroErroTotal(item.erroTotalPermitido), referencial: item.referencial ?? "" });
+    setModal({
+      id: item.id,
+      nome: item.nome,
+      erroTotalPermitido: numeroErroTotal(item.erroTotalPermitido),
+      referencial: item.referencial ?? "",
+      concordanciaClinica: Boolean(item.concordanciaClinica),
+      fabricanteId: item.fabricanteId ?? "",
+    });
   }
 
   async function salvar(e: FormEvent) {
@@ -55,14 +70,25 @@ export default function CadastrosPage() {
       notificar.erro("Informe o nome.");
       return;
     }
+    if (ehEquipamento && !modal.fabricanteId) {
+      notificar.erro("Selecione o fabricante do equipamento.");
+      return;
+    }
     const erroTotal = erroTotalParaSalvar(modal.erroTotalPermitido);
-    if (ehAnalito && !erroTotal) {
+    if (ehAnalito && !modal.concordanciaClinica && !erroTotal) {
       notificar.erro("Informe o erro total permitido apenas com números.");
       return;
     }
-    const corpo = ehAnalito
-      ? { nome: modal.nome.trim(), erroTotalPermitido: erroTotal, referencial: modal.referencial.trim() }
-      : { nome: modal.nome.trim() };
+    let corpo: Record<string, unknown> = { nome: modal.nome.trim() };
+    if (ehEquipamento) corpo = { ...corpo, fabricanteId: modal.fabricanteId };
+    if (ehAnalito) {
+      corpo = {
+        ...corpo,
+        concordanciaClinica: modal.concordanciaClinica,
+        ...(modal.concordanciaClinica ? {} : { erroTotalPermitido: erroTotal }),
+        referencial: modal.referencial.trim(),
+      };
+    }
     setSalvando(true);
     try {
       if (modal.id) {
@@ -96,7 +122,7 @@ export default function CadastrosPage() {
     }
   }
 
-  const colunas = (podeGerenciar ? 5 : 4) + (ehAnalito ? 2 : 0);
+  const colunas = (podeGerenciar ? 5 : 4) + (ehAnalito ? 2 : 0) + (ehEquipamento ? 1 : 0);
 
   return (
     <div className={s.page}>
@@ -146,6 +172,7 @@ export default function CadastrosPage() {
               <tr>
                 <th>ID</th>
                 <th>Nome</th>
+                {ehEquipamento && <th>Fabricante</th>}
                 {ehAnalito && <th>Erro total permitido</th>}
                 {ehAnalito && <th>Referencial</th>}
                 <th>Criado Em</th>
@@ -172,7 +199,14 @@ export default function CadastrosPage() {
                 <tr key={item.id}>
                   <td style={{ fontWeight: 600 }}>{item.codigo}</td>
                   <td>{item.nome}</td>
-                  {ehAnalito && <td>{exibirErroTotal(item.erroTotalPermitido) || "—"}</td>}
+                  {ehEquipamento && <td>{item.fabricante || "—"}</td>}
+                  {ehAnalito && (
+                    <td>
+                      {item.concordanciaClinica
+                        ? <span className={s.badgeBlue}>Concordância clínica</span>
+                        : exibirErroTotal(item.erroTotalPermitido) || "—"}
+                    </td>
+                  )}
                   {ehAnalito && <td>{item.referencial ?? "—"}</td>}
                   <td style={{ color: "var(--text-secondary)" }}>{formatDate(item.criadoEm)}</td>
                   <td>{item.criadoPor || "—"}</td>
@@ -208,7 +242,34 @@ export default function CadastrosPage() {
                     onChange={(e) => setModal({ ...modal, nome: e.target.value })}
                   />
                 </div>
+                {ehEquipamento && (
+                  <CatalogSelect
+                    id="fabricanteId"
+                    label="Fabricante"
+                    value={modal.fabricanteId}
+                    onChange={(fabricanteId) => setModal((atual) => (atual ? { ...atual, fabricanteId } : atual))}
+                    items={fabricantes}
+                  />
+                )}
                 {ehAnalito && (
+                  <div className={s.formGroup}>
+                    <span className={s.formLabel}>Tipo de resultado</span>
+                    <label className={s.formCheck} htmlFor="concordanciaClinica">
+                      <input
+                        id="concordanciaClinica"
+                        type="checkbox"
+                        checked={modal.concordanciaClinica}
+                        onChange={(e) => {
+                          const concordanciaClinica = e.target.checked;
+                          setModal((atual) => (atual ? { ...atual, concordanciaClinica } : atual));
+                        }}
+                      />
+                      Concordância clínica
+                    </label>
+                    <p className={s.formHint}>Sem erro total permitido. Na validação o resultado é Reagente ou Não Reagente.</p>
+                  </div>
+                )}
+                {ehAnalito && !modal.concordanciaClinica && (
                   <div className={s.formGroup}>
                     <label className={s.formLabel} htmlFor="erroTotalPermitido">Erro total permitido</label>
                     <input

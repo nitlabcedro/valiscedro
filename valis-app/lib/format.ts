@@ -121,14 +121,17 @@ export function exibirErroTotal(valor: string | number | null | undefined) {
   return numero ? `${numero}%` : "";
 }
 
-export function rotuloAnalito(item: { nome: string; erroTotalPermitido?: string | number }) {
+type AnalitoRotulo = { nome: string; erroTotalPermitido?: string | number | null; concordanciaClinica?: boolean };
+
+export function rotuloAnalito(item: AnalitoRotulo) {
+  if (item.concordanciaClinica) return `${item.nome} (Concordância clínica)`;
   const erro = exibirErroTotal(item.erroTotalPermitido);
   return erro ? `${item.nome} (${erro})` : item.nome;
 }
 
 export function opcoesAnalito(
   items: CatalogoItem[],
-  atual?: { id: string; nome: string; erroTotalPermitido?: string | number } | null,
+  atual?: ({ id: string } & AnalitoRotulo) | null,
 ) {
   const opcoes = items.map((item) => ({ ...item, nome: rotuloAnalito(item) }));
   if (atual?.id && atual.nome && !items.some((item) => item.id === atual.id)) {
@@ -139,6 +142,7 @@ export function opcoesAnalito(
       criadoEm: "",
       criadoPor: "",
       erroTotalPermitido: atual.erroTotalPermitido,
+      concordanciaClinica: atual.concordanciaClinica,
     });
   }
   return opcoes;

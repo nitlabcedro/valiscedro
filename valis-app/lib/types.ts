@@ -11,6 +11,10 @@ export const TIPOS_CRITERIO = [
 ] as const;
 export type TipoCriterio = (typeof TIPOS_CRITERIO)[number];
 
+export const CRITERIO_CONCORDANCIA: TipoCriterio = "Concordância clínica";
+// Valores de resultado de um analito de concordância clínica.
+export const VALORES_CONCORDANCIA = ["Reagente", "Não Reagente"] as const;
+
 export type CadastroTipo = "equipamentos" | "fabricantes" | "ntos" | "setores" | "analitos";
 
 export interface Usuario {
@@ -31,8 +35,13 @@ export interface CatalogoItem {
   nome: string;
   criadoEm: string;
   criadoPor: string;
-  erroTotalPermitido?: string | number;
+  // Só analitos. Analito de concordância clínica não tem erro total permitido (null).
+  erroTotalPermitido?: string | number | null;
   referencial?: string | null;
+  concordanciaClinica?: boolean;
+  // Só equipamentos.
+  fabricanteId?: string | null;
+  fabricante?: string | null;
 }
 
 export interface LoteRastreabilidade {
@@ -122,7 +131,7 @@ export interface RastreabilidadeDetalhe {
 export interface ResultadoControle {
   ordem: 1 | 2 | 3;
   valorReferencia: string | number;
-  erroPermitido: string | number;
+  erroPermitido: string | number | null;
   valorObtido: string | number;
   status?: "aprovado" | "rejeitado";
 }
@@ -144,7 +153,7 @@ export interface ControleAninhado {
   data: string;
   analitoId?: string;
   analito?: string;
-  erroTotalPermitido?: string | number;
+  erroTotalPermitido?: string | number | null;
   resultados: ResultadoControle[];
   status?: "Aprovado" | "Com rejeição" | string;
 }
@@ -156,7 +165,7 @@ export interface ValidacaoLista {
   reagente: string;
   fabricante: string;
   tipoCriterio: string;
-  erroTotal: string | number;
+  erroTotal: string | number | null;
   situacao: "Em andamento" | "Aprovado" | "Rejeitado";
   statusControle?: "Aprovado" | "Com rejeição" | null;
   comOS?: boolean;
@@ -183,7 +192,7 @@ export interface ControleValidacao {
   equipamento: string;
   analitoId: string;
   analito: string;
-  erroTotalPermitido?: string | number;
+  erroTotalPermitido?: string | number | null;
   observacoes?: string | null;
   criadoEm: string;
   criadoPor: string;

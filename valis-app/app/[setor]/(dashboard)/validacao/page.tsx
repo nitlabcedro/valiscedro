@@ -30,7 +30,7 @@ import { useRota } from "@/components/SetorProvider/SetorProvider";
 import Pager from "@/components/Pager";
 import CatalogSelect from "@/components/CatalogSelect";
 import MenuAcoes from "@/components/MenuAcoes";
-import { TIPOS_CRITERIO, type RastreabilidadeDetalhe, type TipoCriterio, type ValidacaoDetalhe, type ValidacaoLista } from "@/lib/types";
+import { CRITERIO_CONCORDANCIA, TIPOS_CRITERIO, VALORES_CONCORDANCIA, type RastreabilidadeDetalhe, type TipoCriterio, type ValidacaoDetalhe, type ValidacaoLista } from "@/lib/types";
 
 interface ResultadoForm {
   valorReferencia: string;
@@ -90,20 +90,32 @@ interface OrigemRastreio {
   responsavel: string;
 }
 
-function comAnalito(
-  atual: FormValidacao,
-  analito: { id?: string; nome?: string; erroTotalPermitido?: string | number; referencial?: string | null } | null | undefined,
-) {
+type AnalitoForm = {
+  id?: string;
+  nome?: string;
+  erroTotalPermitido?: string | number | null;
+  referencial?: string | null;
+  concordanciaClinica?: boolean;
+};
+
+// Preenche o formulário com o analito. Concordância clínica fixa o critério e não tem erro total.
+function comAnalito(atual: FormValidacao, analito: AnalitoForm | null | undefined) {
   if (!analito) return atual;
   const analitoId = analito.id || atual.analitoId;
   const reagente = analito.nome || atual.reagente;
   const referencia = atual.referencia || (analito.referencial ?? "");
+  if (analito.concordanciaClinica) {
+    const resultados = atual.resultados.map((resultado) => ({ ...resultado, erroPermitido: "" })) as FormValidacao["resultados"];
+    return { ...atual, analitoId, reagente, referencia, tipoCriterio: CRITERIO_CONCORDANCIA, erroTotal: "", resultados };
+  }
+  // O critério Concordância clínica só vale para analito de concordância clínica.
+  const tipoCriterio = analito.concordanciaClinica === false && atual.tipoCriterio === CRITERIO_CONCORDANCIA ? "" : atual.tipoCriterio;
   const erroTotal = atual.erroTotal || textoValor(analito.erroTotalPermitido);
   const resultados = atual.resultados.map((resultado) => ({
     ...resultado,
     erroPermitido: resultado.erroPermitido || erroTotal,
   })) as FormValidacao["resultados"];
-  return { ...atual, analitoId, reagente, referencia, erroTotal, resultados };
+  return { ...atual, analitoId, reagente, referencia, tipoCriterio, erroTotal, resultados };
 }
 
 function CampoLeitura({ label, value }: { label: string; value: string }) {
@@ -135,7 +147,11 @@ function ValidacaoConteudo() {
   const [reprovada, setReprovada] = useState<string | null>(null);
   const [decidindo, setDecidindo] = useState(false);
   const faltando = (vazio: boolean) => (tentouSalvar && vazio) || undefined;
-  const concordancia = form.tipoCriterio === "Concordância clínica";
+  const analitoEscolhido = catalogos.analitos.find((item) => item.id === form.analitoId);
+  // O analito define o modo; antes do catálogo carregar, vale o critério já preenchido.
+  const concordancia = analitoEscolhido
+    ? Boolean(analitoEscolhido.concordanciaClinica)
+    : form.tipoCriterio === CRITERIO_CONCORDANCIA;
 
   useEffect(() => {
     if (!rastreabilidadeId) return;
@@ -228,7 +244,7 @@ function ValidacaoConteudo() {
       const analito = catalogos.analitos.find((item) => item.id === analitoId);
       const proximo = comAnalito(
         { ...atual, equipamentoId, fabricanteId, analitoId },
-        analito ? { id: analito.id, nome: reprovada ? atual.reagente : analito.nome, erroTotalPermitido: analito.erroTotalPermitido, referencial: analito.referencial } : null,
+        analito ? { id: analito.id, nome: reprovada ? atual.reagente : analito.nome, erroTotalPermitido: analito.erroTotalPermitido, referencial: analito.referencial, concordanciaClinica: Boolean(analito.concordanciaClinica) } : null,
       );
       if (
         proximo.equipamentoId === atual.equipamentoId
@@ -237,6 +253,7 @@ function ValidacaoConteudo() {
         && proximo.reagente === atual.reagente
         && proximo.referencia === atual.referencia
         && proximo.erroTotal === atual.erroTotal
+        && proximo.tipoCriterio === atual.tipoCriterio
         && proximo.resultados.every((item, indice) => item.erroPermitido === atual.resultados[indice].erroPermitido)
       ) return atual;
       return proximo;
@@ -249,14 +266,23 @@ function ValidacaoConteudo() {
       return;
     }
     const analito = catalogos.analitos.find((item) => item.id === analitoId);
-    const erro = textoValor(analito?.erroTotalPermitido);
+    const novoConcordancia = Boolean(analito?.concordanciaClinica);
+    const erro = novoConcordancia ? "" : textoValor(analito?.erroTotalPermitido);
+    // Trocar entre concordância clínica e quantitativo muda o tipo dos valores: os resultados recomeçam.
+    const resultados = (novoConcordancia === concordancia
+      ? form.resultados.map((resultado) => ({ ...resultado, erroPermitido: erro }))
+      : form.resultados.map(() => ({ ...resultadoVazio(), erroPermitido: erro }))) as FormValidacao["resultados"];
+    let tipoCriterio = form.tipoCriterio;
+    if (novoConcordancia) tipoCriterio = CRITERIO_CONCORDANCIA;
+    else if (tipoCriterio === CRITERIO_CONCORDANCIA) tipoCriterio = "";
     setForm({
       ...form,
       analitoId,
       reagente: analito?.nome ?? "",
       referencia: analito?.referencial ?? "",
+      tipoCriterio,
       erroTotal: erro,
-      resultados: form.resultados.map((resultado) => ({ ...resultado, erroPermitido: erro })) as FormValidacao["resultados"],
+      resultados,
     });
   }
 
@@ -363,11 +389,13 @@ function ValidacaoConteudo() {
   async function salvar(e: FormEvent) {
     e.preventDefault();
     setTentouSalvar(true);
-    if (!form.equipamentoId || !form.reagente.trim() || !form.fabricanteId || !form.tipoCriterio || !form.referencia.trim() || !form.erroTotal.trim()) {
-      notificar.erro("Preencha equipamento, analito, fabricante, critério, referência e erro total.");
+    if (!form.equipamentoId || !form.reagente.trim() || !form.fabricanteId || !form.tipoCriterio || !form.referencia.trim() || (!concordancia && !form.erroTotal.trim())) {
+      notificar.erro(concordancia
+        ? "Preencha equipamento, analito, fabricante, critério e referência."
+        : "Preencha equipamento, analito, fabricante, critério, referência e erro total.");
       return;
     }
-    if (!erroTotalValido(form.erroTotal)) {
+    if (!concordancia && !erroTotalValido(form.erroTotal)) {
       notificar.erro("Erro total deve ser número ou percentual, como 10, 10,5 ou 10%.");
       return;
     }
@@ -393,7 +421,7 @@ function ValidacaoConteudo() {
         fabricanteId: form.fabricanteId,
         tipoCriterio: form.tipoCriterio,
         referencia: form.referencia.trim(),
-        erroTotal: numeroOuTexto(form.erroTotal),
+        ...(concordancia ? {} : { erroTotal: numeroOuTexto(form.erroTotal) }),
         ...(form.observacoes.trim() ? { observacoes: form.observacoes.trim() } : {}),
         comOS: form.comOS,
         ...(form.comOS ? { osPre: form.osPre.trim() || null, osPos: form.osPos.trim() || null } : {}),
@@ -482,7 +510,7 @@ function ValidacaoConteudo() {
                   <td>{v.reagente}</td>
                   <td>{v.fabricante}</td>
                   <td><span className={s.badgePurple}>{v.tipoCriterio}</span></td>
-                  <td>{textoValor(v.erroTotal)}</td>
+                  <td>{textoValor(v.erroTotal) || "—"}</td>
                   <td><span className={classeSituacao(v.situacao)}>{v.situacao}</span></td>
                   <td>{statusControle ? <span className={classeSituacao(statusControle)}>{statusControle}</span> : "—"}</td>
                   <td style={{ color: "var(--text-secondary)" }}>{formatDate(v.criadoEm)}</td>
@@ -545,20 +573,28 @@ function ValidacaoConteudo() {
                 />
                 <CatalogSelect label="Fabricante" value={form.fabricanteId} onChange={(fabricanteId) => setForm({ ...form, fabricanteId })} items={catalogos.fabricantes} invalid={faltando(!form.fabricanteId)} disabled={Boolean(reprovada)} />
                 <div className={s.formGroup}>
-                  <label className={s.formLabel}>Tipo de Critério</label>
-                  <select className={s.formSelect} value={form.tipoCriterio} aria-invalid={faltando(!form.tipoCriterio)} onChange={(e) => setForm({ ...form, tipoCriterio: e.target.value as TipoCriterio })}>
-                    <option value="">Selecione...</option>
-                    {TIPOS_CRITERIO.map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
-                  </select>
+                  <label className={s.formLabel} htmlFor="tipoCriterio">Tipo de Critério</label>
+                  {concordancia ? (
+                    <input id="tipoCriterio" className={s.formInput} value={CRITERIO_CONCORDANCIA} readOnly title="Definido pelo analito de concordância clínica" />
+                  ) : (
+                    <select id="tipoCriterio" className={s.formSelect} value={form.tipoCriterio} aria-invalid={faltando(!form.tipoCriterio)} onChange={(e) => setForm({ ...form, tipoCriterio: e.target.value as TipoCriterio })}>
+                      <option value="">Selecione...</option>
+                      {TIPOS_CRITERIO.filter((tipo) => tipo !== CRITERIO_CONCORDANCIA).map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+                    </select>
+                  )}
                 </div>
                 <div className={s.formGroup}>
                   <label className={s.formLabel}>Referência</label>
                   <input className={s.formInput} placeholder="Ex: CLIA / RiliBAK" value={form.referencia} aria-invalid={faltando(!form.referencia.trim())} onChange={(e) => setForm({ ...form, referencia: e.target.value })} />
                 </div>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Erro Total Permitido</label>
-                  <input className={s.formInput} value={form.erroTotal} readOnly placeholder="Selecione o analito" aria-invalid={faltando(!erroTotalValido(form.erroTotal))} />
-                </div>
+                {concordancia ? (
+                  <CampoLeitura label="Erro Total Permitido" value="Não se aplica (concordância clínica)" />
+                ) : (
+                  <div className={s.formGroup}>
+                    <label className={s.formLabel}>Erro Total Permitido</label>
+                    <input className={s.formInput} value={form.erroTotal} readOnly placeholder="Selecione o analito" aria-invalid={faltando(!erroTotalValido(form.erroTotal))} />
+                  </div>
+                )}
               </div>
 
               <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 16px", color: "var(--text-secondary)" }}>Lote</h3>
@@ -590,8 +626,7 @@ function ValidacaoConteudo() {
                       {concordancia ? (
                         <select className={s.formSelect} value={resultado.valorReferencia} aria-invalid={indice === 0 ? faltando(!resultado.valorReferencia.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)}>
                           <option value="">Selecione...</option>
-                          <option value="Reagente">Reagente</option>
-                          <option value="Não Reagente">Não Reagente</option>
+                          {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
                         </select>
                       ) : (
                         <input className={s.formInput} placeholder="Valor" value={resultado.valorReferencia} aria-invalid={indice === 0 ? faltando(!resultado.valorReferencia.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)} />
@@ -605,8 +640,7 @@ function ValidacaoConteudo() {
                       {concordancia ? (
                         <select className={s.formSelect} value={resultado.valorObtido} aria-invalid={indice === 0 ? faltando(!resultado.valorObtido.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)}>
                           <option value="">Selecione...</option>
-                          <option value="Reagente">Reagente</option>
-                          <option value="Não Reagente">Não Reagente</option>
+                          {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
                         </select>
                       ) : (
                         <input className={s.formInput} placeholder="Resultado" value={resultado.valorObtido} aria-invalid={indice === 0 ? faltando(!resultado.valorObtido.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)} />
@@ -640,7 +674,7 @@ function ValidacaoConteudo() {
               <div className={s.formGroup}><span className={s.formLabel}>Fabricante</span><span>{detalhe.fabricante}</span></div>
               <div className={s.formGroup}><span className={s.formLabel}>Critério</span><span>{detalhe.tipoCriterio}</span></div>
               <div className={s.formGroup}><span className={s.formLabel}>Referência</span><span>{detalhe.referencia || "—"}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Erro Total</span><span>{textoValor(detalhe.erroTotal)}</span></div>
+              <div className={s.formGroup}><span className={s.formLabel}>Erro Total</span><span>{textoValor(detalhe.erroTotal) || "—"}</span></div>
               <div className={s.formGroup}><span className={s.formLabel}>Situação</span><span className={classeSituacao(detalhe.situacao)}>{detalhe.situacao}</span></div>
               {detalhe.comOS && (
                 <>
@@ -687,7 +721,7 @@ function ValidacaoConteudo() {
                         <tr key={resultado.ordem}>
                           <td>Resultado {resultado.ordem}</td>
                           <td>{textoValor(resultado.valorReferencia)}</td>
-                          <td>{textoValor(resultado.erroPermitido)}</td>
+                          <td>{textoValor(resultado.erroPermitido) || "—"}</td>
                           <td>{textoValor(resultado.valorObtido)}</td>
                           {detalhe.controle?.resultados.some((item) => item.status) && (
                             <td>{resultado.status ? rotuloStatus(resultado.status) : "—"}</td>

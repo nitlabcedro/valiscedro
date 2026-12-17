@@ -215,6 +215,30 @@
   letter-spacing: 0.04em;
 }
 
+/* Checkbox com o rótulo ao lado (ex.: "Com O.S", "Concordância clínica"). */
+.formCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.formCheck input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+}
+
+/* Texto de ajuda abaixo de um campo ou grupo. */
+.formHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .formInput {
   padding: 10px 14px;
   background-color: var(--bg-input);

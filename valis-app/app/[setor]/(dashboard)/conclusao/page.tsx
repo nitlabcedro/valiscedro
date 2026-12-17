@@ -21,7 +21,7 @@ import { confirmar, notificar } from "@/lib/notificar";
 import { useRota } from "@/components/SetorProvider/SetorProvider";
 import Pager from "@/components/Pager";
 import CatalogSelect from "@/components/CatalogSelect";
-import type { ControleValidacao, ValidacaoDetalhe } from "@/lib/types";
+import { VALORES_CONCORDANCIA, type ControleValidacao, type ValidacaoDetalhe } from "@/lib/types";
 
 interface ResultadoForm {
   valorReferencia: string;
@@ -74,6 +74,18 @@ function doRegistro(item: ControleValidacao): FormControle {
   };
 }
 
+function ValorConcordancia({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (valor: string) => void }) {
+  return (
+    <div className={s.formGroup}>
+      <label className={s.formLabel} htmlFor={id}>{label}</label>
+      <select id={id} className={s.formSelect} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Selecione...</option>
+        {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export default function ConclusaoPage() {
   const rota = useRota();
   const list = useList<ControleValidacao>("/controles-validacao");
@@ -88,6 +100,12 @@ export default function ConclusaoPage() {
   const [situacaoValidacao, setSituacaoValidacao] = useState<Record<string, { situacao: string; comOS: boolean }>>({});
   // Validação com O.S aceita apenas o resultado 1.
   const comOS = Boolean(validacaoId && situacaoValidacao[validacaoId]?.comOS);
+  const analitoEscolhido = catalogos.analitos.find((item) => item.id === form.analitoId);
+  // Analito de concordância clínica: resultado Reagente / Não Reagente, sem erro permitido.
+  // Antes do catálogo carregar, deduz pelo resultado já gravado.
+  const concordancia = analitoEscolhido
+    ? Boolean(analitoEscolhido.concordanciaClinica)
+    : (VALORES_CONCORDANCIA as readonly string[]).includes(form.resultados[0].valorReferencia);
 
   // A listagem de controles não traz a situação nem a O.S da validação vinculada; elas só vêm no detalhe da validação.
   useEffect(() => {
@@ -142,13 +160,13 @@ export default function ConclusaoPage() {
         .map((resultado, indice) => ({
           ordem: (indice + 1) as 1 | 2 | 3,
           valorReferencia: numeroOuTexto(resultado.valorReferencia),
-          erroPermitido: numeroOuTexto(resultado.erroPermitido),
+          ...(concordancia ? {} : { erroPermitido: numeroOuTexto(resultado.erroPermitido) }),
           valorObtido: numeroOuTexto(resultado.valorObtido),
         }))
         .filter((_, indice) => {
           if (comOS && indice > 0) return false;
           const r = form.resultados[indice];
-          return r.valorReferencia.trim() && r.erroPermitido.trim() && r.valorObtido.trim();
+          return r.valorReferencia.trim() && (concordancia || r.erroPermitido.trim()) && r.valorObtido.trim();
         }),
     };
   }
@@ -160,8 +178,10 @@ export default function ConclusaoPage() {
       return;
     }
     const r1 = form.resultados[0];
-    if (!r1.valorReferencia.trim() || !r1.erroPermitido.trim() || !r1.valorObtido.trim()) {
-      notificar.erro("Preencha o primeiro resultado (valor de referência, erro permitido e valor obtido).");
+    if (!r1.valorReferencia.trim() || (!concordancia && !r1.erroPermitido.trim()) || !r1.valorObtido.trim()) {
+      notificar.erro(concordancia
+        ? "Preencha o primeiro resultado (valor de referência e valor obtido)."
+        : "Preencha o primeiro resultado (valor de referência, erro permitido e valor obtido).");
       return;
     }
     setSalvando(true);
@@ -271,7 +291,7 @@ export default function ConclusaoPage() {
                     <tr key={n.ordem}>
                       <td style={{ fontWeight: 500 }}>Resultado {n.ordem}</td>
                       <td>{textoValor(n.valorReferencia)}</td>
-                      <td>{textoValor(n.erroPermitido)}</td>
+                      <td>{textoValor(n.erroPermitido) || "—"}</td>
                       <td style={{ fontWeight: 600 }}>{textoValor(n.valorObtido)}</td>
                       <td>
                         {n.status ? (
@@ -319,13 +339,18 @@ export default function ConclusaoPage() {
                   value={form.analitoId}
                   onChange={(analitoId) => {
                     const analito = catalogos.analitos.find((item) => item.id === analitoId);
-                    const erro = textoValor(analito?.erroTotalPermitido);
+                    const novoConcordancia = Boolean(analito?.concordanciaClinica);
+                    const erro = novoConcordancia ? "" : textoValor(analito?.erroTotalPermitido);
+                    // Trocar entre concordância clínica e quantitativo muda o tipo dos valores: os resultados recomeçam.
+                    const resultados = novoConcordancia === concordancia
+                      ? form.resultados.map((resultado) => ({ ...resultado, erroPermitido: erro }))
+                      : form.resultados.map(() => ({ ...resultadoVazio(), erroPermitido: erro }));
                     setForm({
                       ...form,
                       analitoId,
                       analitoNome: analito?.nome ?? "",
                       erroTotalPermitido: erro,
-                      resultados: form.resultados.map((resultado) => ({ ...resultado, erroPermitido: erro })) as FormControle["resultados"],
+                      resultados: resultados as FormControle["resultados"],
                     });
                   }}
                   items={opcoesAnalito(catalogos.analitos, { id: form.analitoId, nome: form.analitoNome, erroTotalPermitido: form.erroTotalPermitido })}
@@ -336,9 +361,18 @@ export default function ConclusaoPage() {
                 <div key={`resultado-${indice}`}>
                   <h3 style={{ fontSize: 13, fontWeight: 600, margin: "20px 0 12px", color: "var(--text-secondary)" }}>Resultado {indice + 1}</h3>
                   <div className={s.formGrid}>
-                    <div className={s.formGroup}><label className={s.formLabel}>Valor de Referência</label><input className={s.formInput} placeholder="Valor" value={resultado.valorReferencia} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)} /></div>
-                    <div className={s.formGroup}><label className={s.formLabel}>Erro Permitido</label><input className={s.formInput} value={resultado.erroPermitido} readOnly placeholder="Vem do erro total" /></div>
-                    <div className={s.formGroup}><label className={s.formLabel}>Valor Obtido</label><input className={s.formInput} placeholder="Resultado" value={resultado.valorObtido} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)} /></div>
+                    {concordancia ? (
+                      <>
+                        <ValorConcordancia id={`referencia-${indice}`} label="Valor de Referência" value={resultado.valorReferencia} onChange={(valor) => atualizarResultado(indice, "valorReferencia", valor)} />
+                        <ValorConcordancia id={`obtido-${indice}`} label="Valor Obtido" value={resultado.valorObtido} onChange={(valor) => atualizarResultado(indice, "valorObtido", valor)} />
+                      </>
+                    ) : (
+                      <>
+                        <div className={s.formGroup}><label className={s.formLabel}>Valor de Referência</label><input className={s.formInput} placeholder="Valor" value={resultado.valorReferencia} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)} /></div>
+                        <div className={s.formGroup}><label className={s.formLabel}>Erro Permitido</label><input className={s.formInput} value={resultado.erroPermitido} readOnly placeholder="Vem do erro total" /></div>
+                        <div className={s.formGroup}><label className={s.formLabel}>Valor Obtido</label><input className={s.formInput} placeholder="Resultado" value={resultado.valorObtido} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)} /></div>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
