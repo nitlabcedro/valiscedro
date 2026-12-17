@@ -165,7 +165,6 @@ const MAX_ABERTURAS = 3;
 
 const formVazio = {
   ntoId: "",
-  setorId: "",
   equipamentoId: "",
   tipoMaterial: "" as TipoMaterial | "",
   fabricanteId: "",
@@ -187,7 +186,7 @@ export default function RastreabilidadePage() {
     agrupar: "analito",
     analitoId: filtroAnalito || undefined,
   });
-  const catalogos = useCatalogos(["equipamentos", "fabricantes", "ntos", "setores", "analitos"]);
+  const catalogos = useCatalogos(["equipamentos", "fabricantes", "ntos", "analitos"]);
   const [salvando, setSalvando] = useState(false);
   const [criando, setCriando] = useState(false);
   const [form, setForm] = useState(formVazio);
@@ -234,7 +233,6 @@ export default function RastreabilidadePage() {
       setForm({
         ...formVazio,
         ntoId: registro.ntoId,
-        setorId: registro.setorId,
         tipoMaterial: registro.tipoMaterial,
         fabricanteId: registro.fabricanteId,
         analitoId: registro.analitoId ?? "",
@@ -270,8 +268,8 @@ export default function RastreabilidadePage() {
 
   async function salvarNovo(e: FormEvent) {
     e.preventDefault();
-    if (!form.ntoId || !form.setorId || !form.equipamentoId || !form.tipoMaterial || !form.fabricanteId || !form.analitoId) {
-      notificar.erro("Preencha NTO, setor, equipamento, material, fabricante e analito.");
+    if (!form.ntoId || !form.equipamentoId || !form.tipoMaterial || !form.fabricanteId || !form.analitoId) {
+      notificar.erro("Preencha NTO, equipamento, material, fabricante e analito.");
       return;
     }
     if (!form.numero.trim() || !form.validade || !form.abertura || !form.responsavelAbertura.trim()) {
@@ -282,7 +280,6 @@ export default function RastreabilidadePage() {
     try {
       await apiSend("POST", "/rastreabilidades", {
         ntoId: form.ntoId,
-        setorId: form.setorId,
         equipamentoId: form.equipamentoId,
         tipoMaterial: form.tipoMaterial,
         fabricanteId: form.fabricanteId,
@@ -308,15 +305,14 @@ export default function RastreabilidadePage() {
   async function salvarEdicao(e: FormEvent) {
     e.preventDefault();
     if (!editando) return;
-    if (!form.ntoId || !form.setorId || !form.tipoMaterial || !form.fabricanteId || !form.analitoId) {
-      notificar.erro("Preencha NTO, setor, material, fabricante e analito.");
+    if (!form.ntoId || !form.tipoMaterial || !form.fabricanteId || !form.analitoId) {
+      notificar.erro("Preencha NTO, material, fabricante e analito.");
       return;
     }
     setSalvando(true);
     try {
       await apiSend("PATCH", `/rastreabilidades/${editando.id}`, {
         ntoId: form.ntoId,
-        setorId: form.setorId,
         tipoMaterial: form.tipoMaterial,
         fabricanteId: form.fabricanteId,
         analitoId: form.analitoId,
@@ -555,7 +551,6 @@ export default function RastreabilidadePage() {
             <form onSubmit={editando ? salvarEdicao : salvarNovo}>
               <div className={s.formGrid}>
                 <CatalogSelect label="NTO Associada" value={form.ntoId} onChange={(ntoId) => setForm({ ...form, ntoId })} items={catalogos.ntos} />
-                <CatalogSelect label="Setor" value={form.setorId} onChange={(setorId) => setForm({ ...form, setorId })} items={catalogos.setores} />
                 {criando && (
                   <CatalogSelect label="Equipamento" value={form.equipamentoId} onChange={(equipamentoId) => setForm({ ...form, equipamentoId })} items={catalogos.equipamentos} />
                 )}

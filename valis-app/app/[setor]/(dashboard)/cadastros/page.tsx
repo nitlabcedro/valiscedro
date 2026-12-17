@@ -21,7 +21,6 @@ const abas: { key: CadastroTipo; label: string; singular: string }[] = [
   { key: "equipamentos", label: "Equipamentos", singular: "Equipamento" },
   { key: "fabricantes", label: "Fabricantes", singular: "Fabricante" },
   { key: "ntos", label: "NTOs", singular: "NTO" },
-  { key: "setores", label: "Setores", singular: "Setor" },
   { key: "analitos", label: "Analitos", singular: "Analito" },
 ];
 
@@ -128,7 +127,7 @@ export default function CadastrosPage() {
       <div className={s.header}>
         <div className={s.headerLeft}>
           <h1>Cadastros Gerais</h1>
-          <p>Gerencie equipamentos, fabricantes, NTOs, setores e analitos</p>
+          <p>Gerencie equipamentos, fabricantes, NTOs e analitos</p>
         </div>
         {podeGerenciar && (
           <div className={s.headerActions}>

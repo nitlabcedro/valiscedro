@@ -92,7 +92,6 @@ const ABAS: ConfigAba[] = [
       ANALITO,
       EQUIPAMENTO,
       FABRICANTE,
-      { chave: "setorId", label: "Setor", catalogo: "setores" },
       { chave: "ntoId", label: "NTO", catalogo: "ntos" },
       { chave: "tipoMaterial", label: "Tipo de Material", opcoes: ["Reagente", "Controle", "Calibrador"] },
     ],
@@ -258,7 +257,7 @@ function Relatorio({ config, catalogos }: { config: ConfigAba; catalogos: Catalo
 
 export default function RelatoriosPage() {
   const [aba, setAba] = useState<Aba>("controles");
-  const catalogos = useCatalogos(["analitos", "equipamentos", "fabricantes", "setores", "ntos"]);
+  const catalogos = useCatalogos(["analitos", "equipamentos", "fabricantes", "ntos"]);
   const config = ABAS.find((item) => item.key === aba) ?? ABAS[0];
 
   return (

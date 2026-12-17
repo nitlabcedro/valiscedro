@@ -9,7 +9,6 @@ const VAZIO: Record<CadastroTipo, CatalogoItem[]> = {
   equipamentos: [],
   fabricantes: [],
   ntos: [],
-  setores: [],
   analitos: [],
 };
 

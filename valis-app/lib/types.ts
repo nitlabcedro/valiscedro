@@ -15,7 +15,8 @@ export const CRITERIO_CONCORDANCIA: TipoCriterio = "Concordância clínica";
 // Valores de resultado de um analito de concordância clínica.
 export const VALORES_CONCORDANCIA = ["Reagente", "Não Reagente"] as const;
 
-export type CadastroTipo = "equipamentos" | "fabricantes" | "ntos" | "setores" | "analitos";
+// Setor não é cadastro: cada setor do sistema é separado pela rota do login.
+export type CadastroTipo = "equipamentos" | "fabricantes" | "ntos" | "analitos";
 
 export interface Usuario {
   id: string;
@@ -112,7 +113,7 @@ export interface RastreabilidadeDetalhe {
   codigo: string;
   ntoId: string;
   nto: string;
-  setorId: string;
+  // Nome do setor do sistema (a rota do login).
   setor: string;
   tipoMaterial: TipoMaterial;
   fabricanteId: string;
