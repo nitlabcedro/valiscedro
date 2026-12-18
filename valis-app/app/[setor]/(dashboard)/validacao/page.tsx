@@ -6,6 +6,7 @@ import {
   HiOutlinePlus,
   HiOutlineMagnifyingGlass,
   HiOutlineTrash,
+  HiOutlineDocumentCheck,
   HiOutlineEye,
   HiOutlineCheckCircle,
   HiOutlineXCircle,
@@ -17,6 +18,7 @@ import { useCatalogos } from "@/lib/use-catalogos";
 import {
   dateInput,
   erroTotalValido,
+  fabricanteDoEquipamento,
   formatDate,
   idPorNome,
   numeroOuTexto,
@@ -30,6 +32,7 @@ import { useRota } from "@/components/SetorProvider/SetorProvider";
 import Pager from "@/components/Pager";
 import CatalogSelect from "@/components/CatalogSelect";
 import MenuAcoes from "@/components/MenuAcoes";
+import ModalCabecalho from "@/components/ModalCabecalho";
 import { CRITERIO_CONCORDANCIA, TIPOS_CRITERIO, VALORES_CONCORDANCIA, type RastreabilidadeDetalhe, type TipoCriterio, type ValidacaoDetalhe, type ValidacaoLista } from "@/lib/types";
 
 interface ResultadoForm {
@@ -239,7 +242,9 @@ function ValidacaoConteudo() {
     if (!modal) return;
     setForm((atual) => {
       const equipamentoId = atual.equipamentoId || idPorNome(catalogos.equipamentos, nomes.equipamento);
-      const fabricanteId = atual.fabricanteId || idPorNome(catalogos.fabricantes, nomes.fabricante);
+      // O fabricante vem do cadastro do equipamento. A nova corrida de uma reprovação mantém o da reprovação.
+      const doEquipamento = reprovada ? "" : fabricanteDoEquipamento(catalogos.equipamentos, equipamentoId);
+      const fabricanteId = doEquipamento || atual.fabricanteId || idPorNome(catalogos.fabricantes, nomes.fabricante);
       const analitoId = atual.analitoId || idPorNome(catalogos.analitos, atual.reagente);
       const analito = catalogos.analitos.find((item) => item.id === analitoId);
       const proximo = comAnalito(
@@ -540,124 +545,151 @@ function ValidacaoConteudo() {
 
       {modal && (
         <div className={s.modalOverlay} onClick={fecharModal}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>Nova Validação</h2>
-            <form onSubmit={salvar}>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo="Nova Validação" onFechar={fecharModal}>
+              <button type="submit" form="form-validacao" className={s.btnPrimary} disabled={salvando}><HiOutlineDocumentCheck />{salvando ? "Salvando..." : "Salvar Validação"}</button>
+            </ModalCabecalho>
+            <form id="form-validacao" onSubmit={salvar}>
               {reprovada && (
-                <p style={{ fontSize: 13, margin: "0 0 16px", color: "var(--text-secondary)" }}>
+                <p className={s.modalText}>
                   Nova corrida do lote reprovado em {reprovada}. Equipamento, analito, fabricante e número do lote ficam bloqueados para manter o vínculo com a reprovação.
                 </p>
               )}
-              {origem && (
-                <>
-                  <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 16px", color: "var(--text-secondary)" }}>Rastreabilidade {origem.codigo}</h3>
-                  <div className={s.formGrid}>
-                    <CampoLeitura label="NTO" value={origem.nto} />
-                    <CampoLeitura label="Setor" value={origem.setor} />
-                    <CampoLeitura label="Material" value={origem.tipoMaterial} />
-                    <CampoLeitura label="Analito" value={origem.analito} />
-                    <CampoLeitura label="Data de abertura" value={origem.abertura ? formatDate(origem.abertura) : ""} />
-                    <CampoLeitura label="Responsável pela abertura" value={origem.responsavel} />
-                  </div>
-                </>
-              )}
-              <div className={s.formGrid}>
-                <CatalogSelect label="Equipamento" value={form.equipamentoId} onChange={(equipamentoId) => setForm({ ...form, equipamentoId })} items={catalogos.equipamentos} invalid={faltando(!form.equipamentoId)} disabled={Boolean(reprovada)} />
-                <CatalogSelect
-                  label="Analito"
-                  value={form.analitoId}
-                  onChange={escolherAnalito}
-                  items={opcoesAnalito(catalogos.analitos, form.analitoId ? { id: form.analitoId, nome: form.reagente, erroTotalPermitido: form.erroTotal } : null)}
-                  invalid={faltando(!form.reagente.trim() || !form.analitoId)}
-                  disabled={Boolean(reprovada && form.analitoId)}
-                />
-                <CatalogSelect label="Fabricante" value={form.fabricanteId} onChange={(fabricanteId) => setForm({ ...form, fabricanteId })} items={catalogos.fabricantes} invalid={faltando(!form.fabricanteId)} disabled={Boolean(reprovada)} />
-                <div className={s.formGroup}>
-                  <label className={s.formLabel} htmlFor="tipoCriterio">Tipo de Critério</label>
-                  {concordancia ? (
-                    <input id="tipoCriterio" className={s.formInput} value={CRITERIO_CONCORDANCIA} readOnly title="Definido pelo analito de concordância clínica" />
-                  ) : (
-                    <select id="tipoCriterio" className={s.formSelect} value={form.tipoCriterio} aria-invalid={faltando(!form.tipoCriterio)} onChange={(e) => setForm({ ...form, tipoCriterio: e.target.value as TipoCriterio })}>
-                      <option value="">Selecione...</option>
-                      {TIPOS_CRITERIO.filter((tipo) => tipo !== CRITERIO_CONCORDANCIA).map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
-                    </select>
-                  )}
-                </div>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Referência</label>
-                  <input className={s.formInput} placeholder="Ex: CLIA / RiliBAK" value={form.referencia} aria-invalid={faltando(!form.referencia.trim())} onChange={(e) => setForm({ ...form, referencia: e.target.value })} />
-                </div>
-                {concordancia ? (
-                  <CampoLeitura label="Erro Total Permitido" value="Não se aplica (concordância clínica)" />
-                ) : (
-                  <div className={s.formGroup}>
-                    <label className={s.formLabel}>Erro Total Permitido</label>
-                    <input className={s.formInput} value={form.erroTotal} readOnly placeholder="Selecione o analito" aria-invalid={faltando(!erroTotalValido(form.erroTotal))} />
-                  </div>
+              <div className={s.formStack}>
+                {origem && (
+                  <section className={s.formSection}>
+                    <h3 className={s.formSectionTitle}>Rastreabilidade {origem.codigo}</h3>
+                    <div className={s.formGrid}>
+                      <CampoLeitura label="NTO" value={origem.nto} />
+                      <CampoLeitura label="Setor" value={origem.setor} />
+                      <CampoLeitura label="Material" value={origem.tipoMaterial} />
+                      <CampoLeitura label="Analito" value={origem.analito} />
+                      <CampoLeitura label="Data de abertura" value={origem.abertura ? formatDate(origem.abertura) : ""} />
+                      <CampoLeitura label="Responsável pela abertura" value={origem.responsavel} />
+                    </div>
+                  </section>
                 )}
-              </div>
-
-              <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 16px", color: "var(--text-secondary)" }}>Lote</h3>
-              <div className={s.formGrid}>
-                <div className={s.formGroup}><label className={s.formLabel}>Número do Lote</label><input className={s.formInput} placeholder="Ex: VL-2024-XX" value={form.numero} readOnly={Boolean(reprovada)} aria-invalid={faltando(!form.numero.trim())} onChange={(e) => setForm({ ...form, numero: e.target.value })} /></div>
-                <div className={s.formGroup}><label className={s.formLabel}>Data de Validade</label><input className={s.formInput} type="date" value={form.validade} aria-invalid={faltando(!form.validade)} onChange={(e) => setForm({ ...form, validade: e.target.value })} /></div>
-              </div>
-
-              <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 16px", color: "var(--text-secondary)" }}>Validação</h3>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, marginBottom: 16, cursor: "pointer" }}>
-                <input type="checkbox" checked={form.comOS} onChange={(e) => setForm({ ...form, comOS: e.target.checked })} />
-                Com O.S
-              </label>
-              {form.comOS && (
-                <div className={s.formGrid} style={{ marginBottom: 20 }}>
-                  <div className={s.formGroup}><label className={s.formLabel}>O.S Pré</label><input className={s.formInput} placeholder="Número da O.S Pré" maxLength={50} value={form.osPre} aria-invalid={faltando(!form.osPre.trim() && !form.osPos.trim())} onChange={(e) => setForm({ ...form, osPre: e.target.value })} /></div>
-                  <div className={s.formGroup}><label className={s.formLabel}>O.S Pós</label><input className={s.formInput} placeholder="Número da O.S Pós" maxLength={50} value={form.osPos} aria-invalid={faltando(!form.osPre.trim() && !form.osPos.trim())} onChange={(e) => setForm({ ...form, osPos: e.target.value })} /></div>
-                </div>
-              )}
-              <div className={s.formGrid}>
-                <div className={s.formGroup}><label className={s.formLabel}>Data</label><input className={s.formInput} type="date" value={form.controleData} aria-invalid={faltando(!form.controleData)} onChange={(e) => setForm({ ...form, controleData: e.target.value })} /></div>
-              </div>
-              {form.resultados.slice(0, form.comOS ? 1 : 3).map((resultado, indice) => (
-                <div key={`resultado-${indice}`}>
-                  <h4 style={{ fontSize: 13, fontWeight: 600, margin: "20px 0 12px", color: "var(--text-secondary)" }}>Resultado {indice + 1}</h4>
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Identificação</h3>
                   <div className={s.formGrid}>
+                    <CatalogSelect label="Equipamento" value={form.equipamentoId} onChange={(equipamentoId) => setForm({ ...form, equipamentoId, fabricanteId: fabricanteDoEquipamento(catalogos.equipamentos, equipamentoId) })} items={catalogos.equipamentos} invalid={faltando(!form.equipamentoId)} disabled={Boolean(reprovada)} />
+                    <CatalogSelect
+                      label="Analito"
+                      value={form.analitoId}
+                      onChange={escolherAnalito}
+                      items={opcoesAnalito(catalogos.analitos, form.analitoId ? { id: form.analitoId, nome: form.reagente, erroTotalPermitido: form.erroTotal } : null)}
+                      invalid={faltando(!form.reagente.trim() || !form.analitoId)}
+                      disabled={Boolean(reprovada && form.analitoId)}
+                    />
+                    <CatalogSelect
+                      label="Fabricante"
+                      value={form.fabricanteId}
+                      onChange={(fabricanteId) => setForm({ ...form, fabricanteId })}
+                      items={catalogos.fabricantes}
+                      invalid={faltando(!form.fabricanteId)}
+                      disabled={Boolean(reprovada) || Boolean(fabricanteDoEquipamento(catalogos.equipamentos, form.equipamentoId))}
+                      title={fabricanteDoEquipamento(catalogos.equipamentos, form.equipamentoId) ? "Vem do cadastro do equipamento." : undefined}
+                    />
                     <div className={s.formGroup}>
-                      <label className={s.formLabel}>Valor de Referência</label>
+                      <label className={s.formLabel} htmlFor="tipoCriterio">Tipo de Critério</label>
                       {concordancia ? (
-                        <select className={s.formSelect} value={resultado.valorReferencia} aria-invalid={indice === 0 ? faltando(!resultado.valorReferencia.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)}>
-                          <option value="">Selecione...</option>
-                          {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
-                        </select>
+                        <input id="tipoCriterio" className={s.formInput} value={CRITERIO_CONCORDANCIA} readOnly title="Definido pelo analito de concordância clínica" />
                       ) : (
-                        <input className={s.formInput} placeholder="Valor" value={resultado.valorReferencia} aria-invalid={indice === 0 ? faltando(!resultado.valorReferencia.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)} />
+                        <select id="tipoCriterio" className={s.formSelect} value={form.tipoCriterio} aria-invalid={faltando(!form.tipoCriterio)} onChange={(e) => setForm({ ...form, tipoCriterio: e.target.value as TipoCriterio })}>
+                          <option value="">Selecione...</option>
+                          {TIPOS_CRITERIO.filter((tipo) => tipo !== CRITERIO_CONCORDANCIA).map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+                        </select>
                       )}
                     </div>
-                    {!concordancia && (
-                      <div className={s.formGroup}><label className={s.formLabel}>Erro Permitido</label><input className={s.formInput} value={resultado.erroPermitido} readOnly placeholder="Vem do erro total" aria-invalid={indice === 0 ? faltando(!resultado.erroPermitido.trim()) : undefined} /></div>
+                    <div className={s.formGroup}>
+                      <label className={s.formLabel}>Referência</label>
+                      <input className={s.formInput} placeholder="Ex: CLIA / RiliBAK" value={form.referencia} aria-invalid={faltando(!form.referencia.trim())} onChange={(e) => setForm({ ...form, referencia: e.target.value })} />
+                    </div>
+                    {concordancia ? (
+                      <CampoLeitura label="Erro Total Permitido" value="Não se aplica (concordância clínica)" />
+                    ) : (
+                      <div className={s.formGroup}>
+                        <label className={s.formLabel}>Erro Total Permitido</label>
+                        <input className={s.formInput} value={form.erroTotal} readOnly placeholder="Selecione o analito" aria-invalid={faltando(!erroTotalValido(form.erroTotal))} />
+                      </div>
                     )}
-                    <div className={s.formGroup}>
-                      <label className={s.formLabel}>Valor Obtido</label>
-                      {concordancia ? (
-                        <select className={s.formSelect} value={resultado.valorObtido} aria-invalid={indice === 0 ? faltando(!resultado.valorObtido.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)}>
-                          <option value="">Selecione...</option>
-                          {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
-                        </select>
-                      ) : (
-                        <input className={s.formInput} placeholder="Resultado" value={resultado.valorObtido} aria-invalid={indice === 0 ? faltando(!resultado.valorObtido.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)} />
+                  </div>
+                </section>
+
+                <div className={s.formSectionRow}>
+                  <section className={s.formSection}>
+                    <h3 className={s.formSectionTitle}>Lote</h3>
+                    <div className={s.formGrid}>
+                      <div className={s.formGroup}><label className={s.formLabel}>Número do Lote</label><input className={s.formInput} placeholder="Ex: VL-2024-XX" value={form.numero} readOnly={Boolean(reprovada)} aria-invalid={faltando(!form.numero.trim())} onChange={(e) => setForm({ ...form, numero: e.target.value })} /></div>
+                      <div className={s.formGroup}><label className={s.formLabel}>Data de Validade</label><input className={s.formInput} type="date" value={form.validade} aria-invalid={faltando(!form.validade)} onChange={(e) => setForm({ ...form, validade: e.target.value })} /></div>
+                    </div>
+                  </section>
+
+                  <section className={s.formSection}>
+                    <h3 className={s.formSectionTitle}>Validação</h3>
+                    <div className={s.formGrid}>
+                      <div className={s.formGroup}><label className={s.formLabel}>Data</label><input className={s.formInput} type="date" value={form.controleData} aria-invalid={faltando(!form.controleData)} onChange={(e) => setForm({ ...form, controleData: e.target.value })} /></div>
+                      <div className={s.formGroup}>
+                        <span className={s.formLabel}>O.S</span>
+                        <label className={s.formCheck} htmlFor="comOS">
+                          <input id="comOS" type="checkbox" checked={form.comOS} onChange={(e) => setForm({ ...form, comOS: e.target.checked })} />
+                          Com O.S
+                        </label>
+                      </div>
+                      {form.comOS && (
+                        <>
+                          <div className={s.formGroup}><label className={s.formLabel}>O.S Pré</label><input className={s.formInput} placeholder="Número da O.S Pré" maxLength={50} value={form.osPre} aria-invalid={faltando(!form.osPre.trim() && !form.osPos.trim())} onChange={(e) => setForm({ ...form, osPre: e.target.value })} /></div>
+                          <div className={s.formGroup}><label className={s.formLabel}>O.S Pós</label><input className={s.formInput} placeholder="Número da O.S Pós" maxLength={50} value={form.osPos} aria-invalid={faltando(!form.osPre.trim() && !form.osPos.trim())} onChange={(e) => setForm({ ...form, osPos: e.target.value })} /></div>
+                        </>
                       )}
                     </div>
-                  </div>
+                  </section>
                 </div>
-              ))}
 
-              <div className={s.formGroup} style={{ marginTop: 20 }}>
-                <label className={s.formLabel}>Observações</label>
-                <textarea className={s.formTextarea} placeholder="Observações adicionais..." value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
-              </div>
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Resultados</h3>
+                  <div className={s.formStack}>
+                    {form.resultados.slice(0, form.comOS ? 1 : 3).map((resultado, indice) => (
+                      <div key={`resultado-${indice}`}>
+                        <h4 className={s.modalSubsection}>Resultado {indice + 1}</h4>
+                        <div className={s.formGrid}>
+                          <div className={s.formGroup}>
+                            <label className={s.formLabel}>Valor de Referência</label>
+                            {concordancia ? (
+                              <select className={s.formSelect} value={resultado.valorReferencia} aria-invalid={indice === 0 ? faltando(!resultado.valorReferencia.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)}>
+                                <option value="">Selecione...</option>
+                                {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
+                              </select>
+                            ) : (
+                              <input className={s.formInput} placeholder="Valor" value={resultado.valorReferencia} aria-invalid={indice === 0 ? faltando(!resultado.valorReferencia.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorReferencia", e.target.value)} />
+                            )}
+                          </div>
+                          {!concordancia && (
+                            <div className={s.formGroup}><label className={s.formLabel}>Erro Permitido</label><input className={s.formInput} value={resultado.erroPermitido} readOnly placeholder="Vem do erro total" aria-invalid={indice === 0 ? faltando(!resultado.erroPermitido.trim()) : undefined} /></div>
+                          )}
+                          <div className={s.formGroup}>
+                            <label className={s.formLabel}>Valor Obtido</label>
+                            {concordancia ? (
+                              <select className={s.formSelect} value={resultado.valorObtido} aria-invalid={indice === 0 ? faltando(!resultado.valorObtido.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)}>
+                                <option value="">Selecione...</option>
+                                {VALORES_CONCORDANCIA.map((valor) => <option key={valor} value={valor}>{valor}</option>)}
+                              </select>
+                            ) : (
+                              <input className={s.formInput} placeholder="Resultado" value={resultado.valorObtido} aria-invalid={indice === 0 ? faltando(!resultado.valorObtido.trim()) : undefined} onChange={(e) => atualizarResultado(indice, "valorObtido", e.target.value)} />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
 
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={fecharModal}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Salvar Validação"}</button>
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>
+                    <label htmlFor="observacoes">Observações</label>
+                  </h3>
+                  <textarea id="observacoes" className={s.formTextarea} placeholder="Observações adicionais..." value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
+                </section>
               </div>
             </form>
           </div>
@@ -666,86 +698,89 @@ function ValidacaoConteudo() {
 
       {detalhe && (
         <div className={s.modalOverlay} onClick={fecharDetalhe}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>Detalhes — {detalhe.codigo}</h2>
-            <div className={s.formGrid}>
-              <div className={s.formGroup}><span className={s.formLabel}>Equipamento</span><span>{detalhe.equipamento}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Reagente</span><span>{detalhe.reagente}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Fabricante</span><span>{detalhe.fabricante}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Critério</span><span>{detalhe.tipoCriterio}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Referência</span><span>{detalhe.referencia || "—"}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Erro Total</span><span>{textoValor(detalhe.erroTotal) || "—"}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Situação</span><span className={classeSituacao(detalhe.situacao)}>{detalhe.situacao}</span></div>
-              {detalhe.comOS && (
-                <>
-                  <div className={s.formGroup}><span className={s.formLabel}>O.S Pré</span><span>{detalhe.osPre || "—"}</span></div>
-                  <div className={s.formGroup}><span className={s.formLabel}>O.S Pós</span><span>{detalhe.osPos || "—"}</span></div>
-                </>
-              )}
-            </div>
-            {detalhe.observacoes && (
-              <div className={s.formGroup} style={{ marginTop: 16 }}>
-                <span className={s.formLabel}>Observações</span>
-                <span>{detalhe.observacoes}</span>
-              </div>
-            )}
-
-            {detalhe.controle && (
-              <>
-                <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 12px", color: "var(--text-secondary)" }}>Validação</h3>
-                <div className={s.formGrid}>
-                  <div className={s.formGroup}><span className={s.formLabel}>Data</span><span>{formatDate(detalhe.controle.data)}</span></div>
-                  {detalhe.controle.analito && (
-                    <div className={s.formGroup}><span className={s.formLabel}>Analito</span><span>{detalhe.controle.analito}</span></div>
-                  )}
-                  {detalhe.controle.erroTotalPermitido && (
-                    <div className={s.formGroup}><span className={s.formLabel}>Erro total permitido</span><span>{detalhe.controle.erroTotalPermitido}</span></div>
-                  )}
-                  {detalhe.controle.status && (
-                    <div className={s.formGroup}><span className={s.formLabel}>Status</span><span>{detalhe.controle.status}</span></div>
-                  )}
-                </div>
-                <div className={s.tableWrapper} style={{ marginTop: 12 }}>
-                  <table className={s.table}>
-                    <thead>
-                      <tr>
-                        <th>Resultado</th>
-                        <th>Referência</th>
-                        <th>Erro Perm.</th>
-                        <th>Valor Obtido</th>
-                        {detalhe.controle.resultados.some((item) => item.status) && <th>Status</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detalhe.controle.resultados.map((resultado) => (
-                        <tr key={resultado.ordem}>
-                          <td>Resultado {resultado.ordem}</td>
-                          <td>{textoValor(resultado.valorReferencia)}</td>
-                          <td>{textoValor(resultado.erroPermitido) || "—"}</td>
-                          <td>{textoValor(resultado.valorObtido)}</td>
-                          {detalhe.controle?.resultados.some((item) => item.status) && (
-                            <td>{resultado.status ? rotuloStatus(resultado.status) : "—"}</td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-
-            <div className={s.formActions}>
-              <button type="button" className={s.btnSecondary} onClick={fecharDetalhe}>Fechar</button>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo={`Detalhes — ${detalhe.codigo}`} onFechar={fecharDetalhe}>
               {detalhe.situacao === "Em andamento" && (
                 <>
-                  <button type="button" className={s.btnDanger} disabled={decidindo} onClick={() => decidir(detalhe.id, "Rejeitado")}>Reprovar</button>
-                  <button type="button" className={s.btnPrimary} disabled={decidindo} onClick={() => decidir(detalhe.id, "Aprovado")}>Aprovar</button>
+                  <button type="button" className={s.btnDanger} disabled={decidindo} onClick={() => decidir(detalhe.id, "Rejeitado")}><HiOutlineXCircle /> Reprovar</button>
+                  <button type="button" className={s.btnPrimary} disabled={decidindo} onClick={() => decidir(detalhe.id, "Aprovado")}><HiOutlineCheckCircle /> Aprovar</button>
                 </>
               )}
               {detalhe.situacao === "Rejeitado" && (
                 <button type="button" className={s.btnPrimary} onClick={() => novaDaReprovada(detalhe)}>
                   <HiOutlinePlus /> Nova validação
                 </button>
+              )}
+            </ModalCabecalho>
+            <div className={s.formStack}>
+              <section className={s.formSection}>
+                <h3 className={s.formSectionTitle}>Identificação</h3>
+                <div className={s.formGrid}>
+                  <div className={s.formGroup}><span className={s.formLabel}>Equipamento</span><span>{detalhe.equipamento}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Reagente</span><span>{detalhe.reagente}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Fabricante</span><span>{detalhe.fabricante}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Critério</span><span>{detalhe.tipoCriterio}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Referência</span><span>{detalhe.referencia || "—"}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Erro Total</span><span>{textoValor(detalhe.erroTotal) || "—"}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Situação</span><span className={classeSituacao(detalhe.situacao)}>{detalhe.situacao}</span></div>
+                  {detalhe.comOS && (
+                    <>
+                      <div className={s.formGroup}><span className={s.formLabel}>O.S Pré</span><span>{detalhe.osPre || "—"}</span></div>
+                      <div className={s.formGroup}><span className={s.formLabel}>O.S Pós</span><span>{detalhe.osPos || "—"}</span></div>
+                    </>
+                  )}
+                </div>
+              </section>
+
+              {detalhe.controle && (
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Validação</h3>
+                  <div className={s.formGrid}>
+                    <div className={s.formGroup}><span className={s.formLabel}>Data</span><span>{formatDate(detalhe.controle.data)}</span></div>
+                    {detalhe.controle.analito && (
+                      <div className={s.formGroup}><span className={s.formLabel}>Analito</span><span>{detalhe.controle.analito}</span></div>
+                    )}
+                    {detalhe.controle.erroTotalPermitido && (
+                      <div className={s.formGroup}><span className={s.formLabel}>Erro total permitido</span><span>{detalhe.controle.erroTotalPermitido}</span></div>
+                    )}
+                    {detalhe.controle.status && (
+                      <div className={s.formGroup}><span className={s.formLabel}>Status</span><span>{detalhe.controle.status}</span></div>
+                    )}
+                  </div>
+                  <div className={`${s.tableWrapper} ${s.formBlock}`}>
+                    <table className={s.table}>
+                      <thead>
+                        <tr>
+                          <th>Resultado</th>
+                          <th>Referência</th>
+                          <th>Erro Perm.</th>
+                          <th>Valor Obtido</th>
+                          {detalhe.controle.resultados.some((item) => item.status) && <th>Status</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detalhe.controle.resultados.map((resultado) => (
+                          <tr key={resultado.ordem}>
+                            <td>Resultado {resultado.ordem}</td>
+                            <td>{textoValor(resultado.valorReferencia)}</td>
+                            <td>{textoValor(resultado.erroPermitido) || "—"}</td>
+                            <td>{textoValor(resultado.valorObtido)}</td>
+                            {detalhe.controle?.resultados.some((item) => item.status) && (
+                              <td>{resultado.status ? rotuloStatus(resultado.status) : "—"}</td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {detalhe.observacoes && (
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Observações</h3>
+                  <p className={s.formSectionText}>{detalhe.observacoes}</p>
+                </section>
               )}
             </div>
           </div>

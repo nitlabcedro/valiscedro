@@ -6,6 +6,7 @@ import {
   HiOutlineMagnifyingGlass,
   HiOutlinePencilSquare,
   HiOutlineTrash,
+  HiOutlineDocumentCheck,
 } from "react-icons/hi2";
 import s from "@/styles/shared.module.css";
 import { isCoordenador, useAuth } from "@/components/AuthProvider/AuthProvider";
@@ -14,6 +15,7 @@ import { useList } from "@/lib/use-list";
 import { digitarErroTotal, erroTotalParaSalvar, exibirErroTotal, formatDate, numeroErroTotal } from "@/lib/format";
 import { confirmar, notificar } from "@/lib/notificar";
 import Pager from "@/components/Pager";
+import ModalCabecalho from "@/components/ModalCabecalho";
 import { useCatalogos } from "@/lib/use-catalogos";
 import type { CadastroTipo, CatalogoItem } from "@/lib/types";
 
@@ -226,9 +228,11 @@ export default function CadastrosPage() {
 
       {modal && (
         <div className={s.modalOverlay} onClick={() => setModal(null)}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>{modal.id ? "Editar" : "Novo"} {aba.singular}</h2>
-            <form onSubmit={salvar}>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo={`${modal.id ? "Editar" : "Novo"} ${aba.singular}`} onFechar={() => setModal(null)}>
+              <button type="submit" form="form-cadastro" className={s.btnPrimary} disabled={salvando}><HiOutlineDocumentCheck />{salvando ? "Salvando..." : "Salvar"}</button>
+            </ModalCabecalho>
+            <form id="form-cadastro" onSubmit={salvar}>
               <div className={s.formGrid}>
                 <div className={s.formGroup}>
                   <label className={s.formLabel} htmlFor="nome">Nome</label>
@@ -239,6 +243,24 @@ export default function CadastrosPage() {
                     value={modal.nome}
                     onChange={(e) => setModal({ ...modal, nome: e.target.value })}
                   />
+                  {ehAnalito && (
+                    <label
+                      className={s.formCheck}
+                      htmlFor="concordanciaClinica"
+                      title="Sem erro total permitido. Na validação o resultado é Reagente ou Não Reagente."
+                    >
+                      <input
+                        id="concordanciaClinica"
+                        type="checkbox"
+                        checked={modal.concordanciaClinica}
+                        onChange={(e) => {
+                          const concordanciaClinica = e.target.checked;
+                          setModal((atual) => (atual ? { ...atual, concordanciaClinica } : atual));
+                        }}
+                      />
+                      Concordância clínica
+                    </label>
+                  )}
                 </div>
                 {ehEquipamento && (
                   <div className={s.formGroup}>
@@ -259,24 +281,6 @@ export default function CadastrosPage() {
                     <datalist id="fabricantes-cadastrados">
                       {fabricantes.map((item) => <option key={item.id} value={item.nome} />)}
                     </datalist>
-                  </div>
-                )}
-                {ehAnalito && (
-                  <div className={s.formGroup}>
-                    <span className={s.formLabel}>Tipo de resultado</span>
-                    <label className={s.formCheck} htmlFor="concordanciaClinica">
-                      <input
-                        id="concordanciaClinica"
-                        type="checkbox"
-                        checked={modal.concordanciaClinica}
-                        onChange={(e) => {
-                          const concordanciaClinica = e.target.checked;
-                          setModal((atual) => (atual ? { ...atual, concordanciaClinica } : atual));
-                        }}
-                      />
-                      Concordância clínica
-                    </label>
-                    <p className={s.formHint}>Sem erro total permitido. Na validação o resultado é Reagente ou Não Reagente.</p>
                   </div>
                 )}
                 {ehAnalito && !modal.concordanciaClinica && (
@@ -308,10 +312,6 @@ export default function CadastrosPage() {
                     />
                   </div>
                 )}
-              </div>
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={() => setModal(null)}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Salvar"}</button>
               </div>
             </form>
           </div>

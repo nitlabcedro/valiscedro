@@ -156,3 +156,9 @@ export function idPorNome(items: { id: string; nome: string }[], nome: string, i
   if (id) return id;
   return items.find((item) => item.nome === nome)?.id ?? "";
 }
+
+// O fabricante cadastrado junto com o equipamento ("" se o equipamento não tem).
+export function fabricanteDoEquipamento(equipamentos: { id: string; fabricanteId?: string | null }[], equipamentoId: string) {
+  if (!equipamentoId) return "";
+  return equipamentos.find((item) => item.id === equipamentoId)?.fabricanteId ?? "";
+}

@@ -8,6 +8,7 @@ import {
   HiOutlineMagnifyingGlass,
   HiOutlinePencilSquare,
   HiOutlineTrash,
+  HiOutlineDocumentCheck,
   HiOutlineKey,
 } from "react-icons/hi2";
 import s from "@/styles/shared.module.css";
@@ -20,6 +21,7 @@ import { cargoLabel, cargosAtribuiveis, emailValido, formatDate, iniciais } from
 import { classeSituacao } from "@/lib/badges";
 import { confirmar, notificar } from "@/lib/notificar";
 import Pager from "@/components/Pager";
+import ModalCabecalho from "@/components/ModalCabecalho";
 import { CARGOS, type Cargo, type UsuarioLista } from "@/lib/types";
 
 export default function UsuariosPage() {
@@ -240,8 +242,10 @@ export default function UsuariosPage() {
       {editando && (
         <div className={s.modalOverlay} onClick={() => setEditando(null)}>
           <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>Editar {editando.codigo}</h2>
-            <form onSubmit={salvar}>
+            <ModalCabecalho titulo={`Editar ${editando.codigo}`} onFechar={() => setEditando(null)}>
+              <button type="submit" form="form-usuario" className={s.btnPrimary} disabled={salvando}><HiOutlineDocumentCheck />{salvando ? "Salvando..." : "Salvar"}</button>
+            </ModalCabecalho>
+            <form id="form-usuario" onSubmit={salvar}>
               <div className={s.formGrid}>
                 <div className={s.formGroup}>
                   <label className={s.formLabel} htmlFor="nome">Nome</label>
@@ -266,10 +270,6 @@ export default function UsuariosPage() {
                     ))}
                   </select>
                 </div>
-              </div>
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={() => setEditando(null)}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Salvar"}</button>
               </div>
             </form>
           </div>

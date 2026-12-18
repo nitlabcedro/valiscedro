@@ -9,6 +9,7 @@ import {
   HiOutlineXCircle,
   HiOutlinePencilSquare,
   HiOutlineTrash,
+  HiOutlineDocumentCheck,
   HiOutlineExclamationTriangle,
 } from "react-icons/hi2";
 import s from "@/styles/shared.module.css";
@@ -21,6 +22,7 @@ import { confirmar, notificar } from "@/lib/notificar";
 import { useRota } from "@/components/SetorProvider/SetorProvider";
 import Pager from "@/components/Pager";
 import CatalogSelect from "@/components/CatalogSelect";
+import ModalCabecalho from "@/components/ModalCabecalho";
 import { VALORES_CONCORDANCIA, type ControleValidacao, type ValidacaoDetalhe } from "@/lib/types";
 
 interface ResultadoForm {
@@ -319,8 +321,10 @@ export default function ConclusaoPage() {
       {aberto && (
         <div className={s.modalOverlay} onClick={() => setAberto(false)}>
           <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>{editId ? `Editar ${codigo}` : "Novo Controle de Validação"}</h2>
-            <form onSubmit={salvar}>
+            <ModalCabecalho titulo={editId ? `Editar ${codigo}` : "Novo Controle de Validação"} onFechar={() => setAberto(false)}>
+              <button type="submit" form="form-controle" className={s.btnPrimary} disabled={salvando}><HiOutlineDocumentCheck />{salvando ? "Salvando..." : "Salvar Controle"}</button>
+            </ModalCabecalho>
+            <form id="form-controle" onSubmit={salvar}>
               <div className={s.formGrid}>
                 <div className={s.formGroup}>
                   <label className={s.formLabel}>Data</label>
@@ -380,11 +384,6 @@ export default function ConclusaoPage() {
               <div className={s.formGroup} style={{ marginTop: 20 }}>
                 <label className={s.formLabel}>Observações</label>
                 <textarea className={s.formTextarea} placeholder="Observações..." value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} />
-              </div>
-
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={() => setAberto(false)}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Salvar Controle"}</button>
               </div>
             </form>
           </div>

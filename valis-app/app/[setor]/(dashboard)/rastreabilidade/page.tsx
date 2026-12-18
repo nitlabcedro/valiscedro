@@ -7,6 +7,7 @@ import {
   HiOutlineMagnifyingGlass,
   HiOutlinePencilSquare,
   HiOutlineTrash,
+  HiOutlineDocumentCheck,
   HiOutlineEye,
   HiOutlineCheck,
   HiOutlineBookOpen,
@@ -16,12 +17,13 @@ import s from "@/styles/shared.module.css";
 import { apiGet, apiSend, mensagemErro } from "@/lib/api";
 import { useList } from "@/lib/use-list";
 import { useCatalogos } from "@/lib/use-catalogos";
-import { cargoLabel, exibirErroTotal, formatDate, situacaoLote } from "@/lib/format";
+import { cargoLabel, exibirErroTotal, fabricanteDoEquipamento, formatDate, situacaoLote } from "@/lib/format";
 import { classeSituacao } from "@/lib/badges";
 import { confirmar, notificar } from "@/lib/notificar";
 import Pager from "@/components/Pager";
 import CatalogSelect from "@/components/CatalogSelect";
 import MenuAcoes, { type AcaoMenu } from "@/components/MenuAcoes";
+import ModalCabecalho from "@/components/ModalCabecalho";
 import { useAuth } from "@/components/AuthProvider/AuthProvider";
 import { useRota } from "@/components/SetorProvider/SetorProvider";
 import { cargoDe } from "@/lib/acesso";
@@ -546,65 +548,85 @@ export default function RastreabilidadePage() {
 
       {(criando || editando) && (
         <div className={s.modalOverlay} onClick={() => { setCriando(false); setEditando(null); }}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>{editando ? `Editar ${editando.codigo}` : "Nova Rastreabilidade"}</h2>
-            <form onSubmit={editando ? salvarEdicao : salvarNovo}>
-              <div className={s.formGrid}>
-                <CatalogSelect label="NTO Associada" value={form.ntoId} onChange={(ntoId) => setForm({ ...form, ntoId })} items={catalogos.ntos} />
-                {criando && (
-                  <CatalogSelect label="Equipamento" value={form.equipamentoId} onChange={(equipamentoId) => setForm({ ...form, equipamentoId })} items={catalogos.equipamentos} />
-                )}
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Tipo de Material</label>
-                  <select className={s.formSelect} value={form.tipoMaterial} onChange={(e) => setForm({ ...form, tipoMaterial: e.target.value as TipoMaterial })}>
-                    <option value="">Selecione...</option>
-                    {TIPOS_MATERIAL.map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
-                  </select>
-                </div>
-                <CatalogSelect label="Fabricante" value={form.fabricanteId} onChange={(fabricanteId) => setForm({ ...form, fabricanteId })} items={catalogos.fabricantes} />
-                <CatalogSelect label="Analito" value={form.analitoId} onChange={(analitoId) => setForm({ ...form, analitoId })} items={catalogos.analitos} />
-              </div>
-
-              {editando && (
-                <div className={s.formGrid} style={{ marginTop: 16 }}>
-                  <div className={s.formGroup}>
-                    <label className={s.formLabel}>Número do Lote</label>
-                    <input className={s.formInput} value={form.numero} readOnly />
-                  </div>
-                  <div className={s.formGroup}>
-                    <label className={s.formLabel}>Data de Validade</label>
-                    <input className={s.formInput} value={formatDate(form.validade)} readOnly />
-                  </div>
-                </div>
-              )}
-
-              {criando && (
-                <>
-                  <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 16px", color: "var(--text-secondary)" }}>Lote</h3>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo={editando ? `Editar ${editando.codigo}` : "Nova Rastreabilidade"} onFechar={() => { setCriando(false); setEditando(null); }}>
+              <button type="submit" form="form-rastreabilidade" className={s.btnPrimary} disabled={salvando}><HiOutlineDocumentCheck />{salvando ? "Salvando..." : "Salvar"}</button>
+            </ModalCabecalho>
+            <form id="form-rastreabilidade" onSubmit={editando ? salvarEdicao : salvarNovo}>
+              <div className={s.formStack}>
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Identificação</h3>
                   <div className={s.formGrid}>
+                    <CatalogSelect label="NTO Associada" value={form.ntoId} onChange={(ntoId) => setForm({ ...form, ntoId })} items={catalogos.ntos} />
+                    {criando && (
+                      <CatalogSelect label="Equipamento" value={form.equipamentoId} onChange={(equipamentoId) => setForm({ ...form, equipamentoId, fabricanteId: fabricanteDoEquipamento(catalogos.equipamentos, equipamentoId) })} items={catalogos.equipamentos} />
+                    )}
                     <div className={s.formGroup}>
-                      <label className={s.formLabel}>Número do Lote</label>
-                      <input className={s.formInput} placeholder="Ex: LOT-2024-XX" value={form.numero} onChange={(e) => setForm({ ...form, numero: e.target.value })} />
+                      <label className={s.formLabel}>Tipo de Material</label>
+                      <select className={s.formSelect} value={form.tipoMaterial} onChange={(e) => setForm({ ...form, tipoMaterial: e.target.value as TipoMaterial })}>
+                        <option value="">Selecione...</option>
+                        {TIPOS_MATERIAL.map((tipo) => <option key={tipo} value={tipo}>{tipo}</option>)}
+                      </select>
                     </div>
-                    <div className={s.formGroup}>
-                      <label className={s.formLabel}>Data de Validade</label>
-                      <input className={s.formInput} type="date" value={form.validade} onChange={(e) => setForm({ ...form, validade: e.target.value })} />
-                    </div>
-                    <div className={s.formGroup}>
-                      <label className={s.formLabel}>Data de Abertura</label>
-                      <input className={s.formInput} type="date" value={form.abertura} onChange={(e) => setForm({ ...form, abertura: e.target.value })} />
-                    </div>
-                    <div className={s.formGroup}>
-                      <label className={s.formLabel}>Responsável Abertura</label>
-                      <input className={s.formInput} placeholder="Nome do responsável" value={form.responsavelAbertura} onChange={(e) => setForm({ ...form, responsavelAbertura: e.target.value })} />
-                    </div>
+                    <CatalogSelect
+                      label="Fabricante"
+                      value={form.fabricanteId}
+                      onChange={(fabricanteId) => setForm({ ...form, fabricanteId })}
+                      items={catalogos.fabricantes}
+                      disabled={criando && Boolean(fabricanteDoEquipamento(catalogos.equipamentos, form.equipamentoId))}
+                      title={criando && fabricanteDoEquipamento(catalogos.equipamentos, form.equipamentoId) ? "Vem do cadastro do equipamento." : undefined}
+                    />
+                    <CatalogSelect label="Analito" value={form.analitoId} onChange={(analitoId) => setForm({ ...form, analitoId })} items={catalogos.analitos} />
                   </div>
-                </>
-              )}
+                </section>
 
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={() => { setCriando(false); setEditando(null); }}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Salvar Registro"}</button>
+                {editando && (
+                  <section className={s.formSection}>
+                    <h3 className={s.formSectionTitle}>Lote</h3>
+                    <div className={s.formGrid}>
+                      <div className={s.formGroup}>
+                        <label className={s.formLabel}>Número do Lote</label>
+                        <input className={s.formInput} value={form.numero} readOnly />
+                      </div>
+                      <div className={s.formGroup}>
+                        <label className={s.formLabel}>Data de Validade</label>
+                        <input className={s.formInput} value={formatDate(form.validade)} readOnly />
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {criando && (
+                  <div className={s.formSectionRow}>
+                    <section className={s.formSection}>
+                      <h3 className={s.formSectionTitle}>Lote</h3>
+                      <div className={s.formGrid}>
+                        <div className={s.formGroup}>
+                          <label className={s.formLabel}>Número do Lote</label>
+                          <input className={s.formInput} placeholder="Ex: LOT-2024-XX" value={form.numero} onChange={(e) => setForm({ ...form, numero: e.target.value })} />
+                        </div>
+                        <div className={s.formGroup}>
+                          <label className={s.formLabel}>Data de Validade</label>
+                          <input className={s.formInput} type="date" value={form.validade} onChange={(e) => setForm({ ...form, validade: e.target.value })} />
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className={s.formSection}>
+                      <h3 className={s.formSectionTitle}>Abertura</h3>
+                      <div className={s.formGrid}>
+                        <div className={s.formGroup}>
+                          <label className={s.formLabel}>Data de Abertura</label>
+                          <input className={s.formInput} type="date" value={form.abertura} onChange={(e) => setForm({ ...form, abertura: e.target.value })} />
+                        </div>
+                        <div className={s.formGroup}>
+                          <label className={s.formLabel}>Responsável Abertura</label>
+                          <input className={s.formInput} placeholder="Nome do responsável" value={form.responsavelAbertura} onChange={(e) => setForm({ ...form, responsavelAbertura: e.target.value })} />
+                        </div>
+                      </div>
+                    </section>
+                  </div>
+                )}
               </div>
             </form>
           </div>
@@ -613,39 +635,48 @@ export default function RastreabilidadePage() {
 
       {abertura && (
         <div className={s.modalOverlay} onClick={() => setAbertura(null)}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>Abertura — {abertura.codigo}</h2>
-            <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 16 }}>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo={`Abertura — ${abertura.codigo}`} onFechar={() => setAbertura(null)}>
+              <button type="submit" form="form-abertura" className={s.btnPrimary} disabled={salvando}><HiOutlineBookOpen />{salvando ? "Salvando..." : "Registrar abertura"}</button>
+            </ModalCabecalho>
+            <p className={s.modalText}>
               Lote e validade permanecem iguais. Informe o equipamento e a nova data.
             </p>
-            <form onSubmit={salvarAbertura}>
-              <div className={s.formGrid}>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Número do Lote</label>
-                  <input className={s.formInput} value={abertura.numero} readOnly />
-                </div>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Data de Validade</label>
-                  <input className={s.formInput} value={formatDate(abertura.validade)} readOnly />
-                </div>
-                <CatalogSelect
-                  label="Equipamento"
-                  value={abertura.equipamentoId}
-                  onChange={(equipamentoId) => setAbertura({ ...abertura, equipamentoId })}
-                  items={catalogos.equipamentos}
-                />
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Data de Abertura</label>
-                  <input className={s.formInput} type="date" value={abertura.data} onChange={(e) => setAbertura({ ...abertura, data: e.target.value })} />
-                </div>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Responsável Abertura</label>
-                  <input className={s.formInput} value={abertura.responsavel} onChange={(e) => setAbertura({ ...abertura, responsavel: e.target.value })} />
-                </div>
-              </div>
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={() => setAbertura(null)}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Registrar abertura"}</button>
+            <form id="form-abertura" onSubmit={salvarAbertura}>
+              <div className={s.formSectionRow}>
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Lote</h3>
+                  <div className={s.formGrid}>
+                    <div className={s.formGroup}>
+                      <label className={s.formLabel}>Número do Lote</label>
+                      <input className={s.formInput} value={abertura.numero} readOnly />
+                    </div>
+                    <div className={s.formGroup}>
+                      <label className={s.formLabel}>Data de Validade</label>
+                      <input className={s.formInput} value={formatDate(abertura.validade)} readOnly />
+                    </div>
+                  </div>
+                </section>
+
+                <section className={s.formSection}>
+                  <h3 className={s.formSectionTitle}>Nova abertura</h3>
+                  <div className={s.formGrid}>
+                    <CatalogSelect
+                      label="Equipamento"
+                      value={abertura.equipamentoId}
+                      onChange={(equipamentoId) => setAbertura({ ...abertura, equipamentoId })}
+                      items={catalogos.equipamentos}
+                    />
+                    <div className={s.formGroup}>
+                      <label className={s.formLabel}>Data de Abertura</label>
+                      <input className={s.formInput} type="date" value={abertura.data} onChange={(e) => setAbertura({ ...abertura, data: e.target.value })} />
+                    </div>
+                    <div className={s.formGroup}>
+                      <label className={s.formLabel}>Responsável Abertura</label>
+                      <input className={s.formInput} value={abertura.responsavel} onChange={(e) => setAbertura({ ...abertura, responsavel: e.target.value })} />
+                    </div>
+                  </div>
+                </section>
               </div>
             </form>
           </div>
@@ -654,36 +685,37 @@ export default function RastreabilidadePage() {
 
       {finalizar && (
         <div className={s.modalOverlay} onClick={() => setFinalizar(null)}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>Finalizar abertura — {finalizar.codigo}</h2>
-            <form onSubmit={salvarFinalizacao}>
-              <div className={s.formGrid}>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Abertura</label>
-                  <select className={s.formSelect} value={finalizar.loteId} onChange={(e) => setFinalizar({ ...finalizar, loteId: e.target.value })}>
-                    {finalizar.lotes.map((lote) => (
-                      <option key={lote.id} value={lote.id}>{lote.equipamento || "Equipamento"} · {formatDate(lote.abertura)}</option>
-                    ))}
-                  </select>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo={`Finalizar abertura — ${finalizar.codigo}`} onFechar={() => setFinalizar(null)}>
+              <button type="submit" form="form-finalizar" className={s.btnPrimary} disabled={salvando}><HiOutlineCheck />{salvando ? "Salvando..." : "Finalizar"}</button>
+            </ModalCabecalho>
+            <form id="form-finalizar" onSubmit={salvarFinalizacao}>
+              <section className={s.formSection}>
+                <h3 className={s.formSectionTitle}>Fechamento</h3>
+                <div className={s.formGrid}>
+                  <div className={s.formGroup}>
+                    <label className={s.formLabel}>Abertura</label>
+                    <select className={s.formSelect} value={finalizar.loteId} onChange={(e) => setFinalizar({ ...finalizar, loteId: e.target.value })}>
+                      {finalizar.lotes.map((lote) => (
+                        <option key={lote.id} value={lote.id}>{lote.equipamento || "Equipamento"} · {formatDate(lote.abertura)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className={s.formGroup}>
+                    <label className={s.formLabel}>Data de Fechamento</label>
+                    <input
+                      className={s.formInput}
+                      type="date"
+                      min={finalizar.lotes.find((lote) => lote.id === finalizar.loteId)?.abertura || undefined}
+                      value={finalizar.fechamento}
+                      onChange={(e) => setFinalizar({ ...finalizar, fechamento: e.target.value })} />
+                  </div>
+                  <div className={s.formGroup}>
+                    <label className={s.formLabel}>Responsável Fechamento</label>
+                    <input className={s.formInput} value={finalizar.responsavel} onChange={(e) => setFinalizar({ ...finalizar, responsavel: e.target.value })} />
+                  </div>
                 </div>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Data de Fechamento</label>
-                  <input
-                    className={s.formInput}
-                    type="date"
-                    min={finalizar.lotes.find((lote) => lote.id === finalizar.loteId)?.abertura || undefined}
-                    value={finalizar.fechamento}
-                    onChange={(e) => setFinalizar({ ...finalizar, fechamento: e.target.value })} />
-                </div>
-                <div className={s.formGroup}>
-                  <label className={s.formLabel}>Responsável Fechamento</label>
-                  <input className={s.formInput} value={finalizar.responsavel} onChange={(e) => setFinalizar({ ...finalizar, responsavel: e.target.value })} />
-                </div>
-              </div>
-              <div className={s.formActions}>
-                <button type="button" className={s.btnSecondary} onClick={() => setFinalizar(null)}>Cancelar</button>
-                <button type="submit" className={s.btnPrimary} disabled={salvando}>{salvando ? "Salvando..." : "Finalizar"}</button>
-              </div>
+              </section>
             </form>
           </div>
         </div>
@@ -691,69 +723,74 @@ export default function RastreabilidadePage() {
 
       {detalhe && (
         <div className={s.modalOverlay} onClick={() => setDetalhe(null)}>
-          <div className={s.modal} onClick={(e) => e.stopPropagation()}>
-            <h2 className={s.modalTitle}>Detalhes — {detalhe.codigo}</h2>
-            <div className={s.formGrid}>
-              <div className={s.formGroup}><span className={s.formLabel}>NTO</span><span>{detalhe.nto}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Setor</span><span>{detalhe.setor}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Material</span><span>{detalhe.tipoMaterial}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Fabricante</span><span>{detalhe.fabricante}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Analito</span><span>{detalhe.analito || "—"}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Lote</span><span>{detalhe.numero || detalhe.lotes[0]?.numero || "—"}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Validade</span><span>{formatDate(detalhe.validade || detalhe.lotes[0]?.validade)}</span></div>
-              <div className={s.formGroup}><span className={s.formLabel}>Criado por</span><span>{detalhe.criadoPor}</span></div>
-            </div>
+          <div className={s.modalWide} onClick={(e) => e.stopPropagation()}>
+            <ModalCabecalho titulo={`Detalhes — ${detalhe.codigo}`} onFechar={() => setDetalhe(null)} />
+            <div className={s.formStack}>
+              <section className={s.formSection}>
+                <h3 className={s.formSectionTitle}>Identificação</h3>
+                <div className={s.formGrid}>
+                  <div className={s.formGroup}><span className={s.formLabel}>NTO</span><span>{detalhe.nto}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Setor</span><span>{detalhe.setor}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Material</span><span>{detalhe.tipoMaterial}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Fabricante</span><span>{detalhe.fabricante}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Analito</span><span>{detalhe.analito || "—"}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Lote</span><span>{detalhe.numero || detalhe.lotes[0]?.numero || "—"}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Validade</span><span>{formatDate(detalhe.validade || detalhe.lotes[0]?.validade)}</span></div>
+                  <div className={s.formGroup}><span className={s.formLabel}>Criado por</span><span>{detalhe.criadoPor}</span></div>
+                </div>
+              </section>
 
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 12px", color: "var(--text-secondary)" }}>Aberturas ({detalhe.lotes.length})</h3>
-            <div className={s.tableWrapper}>
-              <table className={s.table}>
-                <thead>
-                  <tr>
-                    <th>Equipamento</th>
-                    <th>Abertura</th>
-                    <th>Resp. Abertura</th>
-                    <th>Fechamento</th>
-                    <th>Resp. Fechamento</th>
-                    <th>Situação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detalhe.lotes.length === 0 && (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: "center", color: "var(--text-secondary)" }}>Nenhuma abertura</td>
-                    </tr>
-                  )}
-                  {detalhe.lotes.map((lote) => {
-                    const situacao = situacaoLote(lote);
-                    return (
-                      <tr key={lote.id}>
-                        <td style={{ fontWeight: 600 }}>{lote.equipamento || "—"}</td>
-                        <td>{formatDate(lote.abertura)}</td>
-                        <td>{lote.responsavelAbertura || "—"}</td>
-                        <td>{lote.fechamento ? formatDate(lote.fechamento) : "—"}</td>
-                        <td>{lote.responsavelFechamento || "—"}</td>
-                        <td><span className={classeSituacao(situacao)}>{situacao}</span></td>
+              <section className={s.formSection}>
+                <h3 className={s.formSectionTitle}>Aberturas ({detalhe.lotes.length})</h3>
+                <div className={s.tableWrapper}>
+                  <table className={s.table}>
+                    <thead>
+                      <tr>
+                        <th>Equipamento</th>
+                        <th>Abertura</th>
+                        <th>Resp. Abertura</th>
+                        <th>Fechamento</th>
+                        <th>Resp. Fechamento</th>
+                        <th>Situação</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody>
+                      {detalhe.lotes.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className={s.tableEmpty}>Nenhuma abertura</td>
+                        </tr>
+                      )}
+                      {detalhe.lotes.map((lote) => {
+                        const situacao = situacaoLote(lote);
+                        return (
+                          <tr key={lote.id}>
+                            <td className={s.cellStrong}>{lote.equipamento || "—"}</td>
+                            <td>{formatDate(lote.abertura)}</td>
+                            <td>{lote.responsavelAbertura || "—"}</td>
+                            <td>{lote.fechamento ? formatDate(lote.fechamento) : "—"}</td>
+                            <td>{lote.responsavelFechamento || "—"}</td>
+                            <td><span className={classeSituacao(situacao)}>{situacao}</span></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
 
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: "24px 0 12px", color: "var(--text-secondary)" }}>Assinatura</h3>
-            {detalhe.assinatura ? (
-              <div className={s.formGrid}>
-                <div className={s.formGroup}><span className={s.formLabel}>Nome</span><span>{detalhe.assinatura.nome}</span></div>
-                <div className={s.formGroup}><span className={s.formLabel}>Cargo</span><span>{cargoLabel(detalhe.assinatura.cargo)}</span></div>
-                <div className={s.formGroup}><span className={s.formLabel}>Usuário</span><span>{detalhe.assinatura.usuario}</span></div>
-                <div className={s.formGroup}><span className={s.formLabel}>Data</span><span>{formatDate(detalhe.assinatura.data)}</span></div>
-              </div>
-            ) : (
-              <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>Sem assinatura</span>
-            )}
-
-            <div className={s.formActions}>
-              <button type="button" className={s.btnSecondary} onClick={() => setDetalhe(null)}>Fechar</button>
+              <section className={s.formSection}>
+                <h3 className={s.formSectionTitle}>Assinatura</h3>
+                {detalhe.assinatura ? (
+                  <div className={s.formGrid}>
+                    <div className={s.formGroup}><span className={s.formLabel}>Nome</span><span>{detalhe.assinatura.nome}</span></div>
+                    <div className={s.formGroup}><span className={s.formLabel}>Cargo</span><span>{cargoLabel(detalhe.assinatura.cargo)}</span></div>
+                    <div className={s.formGroup}><span className={s.formLabel}>Usuário</span><span>{detalhe.assinatura.usuario}</span></div>
+                    <div className={s.formGroup}><span className={s.formLabel}>Data</span><span>{formatDate(detalhe.assinatura.data)}</span></div>
+                  </div>
+                ) : (
+                  <p className={s.formSectionText}>Sem assinatura</p>
+                )}
+              </section>
             </div>
           </div>
         </div>
